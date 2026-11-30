@@ -35,6 +35,8 @@ public class TikTokPlatform : IAdPlatform
     private string interAdId = "";
     private float moduleStartTime;
     private float lastShowTime;
+    // 插屏关闭回调：AdManager 用它恢复被暂停的游戏
+    private Action interAdOnClose;
 
     // 埋点
     private readonly string ecpmURL = "https://ecpm.xxhygames.com/openid/openlog/insertlog";  // ECPM后台地址
@@ -95,7 +97,7 @@ public class TikTokPlatform : IAdPlatform
     /// 提供接口可以手动销毁
     /// 错误码由sdk传出，原因参考
     /// https://microapp.bytedance.com/docs/zh-CN/mini-game/develop/open-capacity/ads/tt-create-interstitial-ad
-    public override void ShowInterstitialAd(string AdId)
+    public override bool ShowInterstitialAd(string AdId, Action onClose = null)
     {
         Debug.Log("播放插屏广告");
 
@@ -110,13 +112,13 @@ public class TikTokPlatform : IAdPlatform
         if (now - moduleStartTime < 15f)
         {
             Debug.LogWarning("广告模块启动15秒内不能展示插屏广告");
-            return;
+            return false;
         }
         if (now - lastShowTime < 30f)
         {
             float remainingTime = 30f - (now - lastShowTime);
             Debug.LogWarning($"两次插屏广告展示间隔需大于30秒，剩余时间: {remainingTime:F1} 秒");
-            return;
+            return false;
         }
 
         if (interAdIns == null)
@@ -130,7 +132,7 @@ public class TikTokPlatform : IAdPlatform
                 Debug.LogWarning($"[抖音广告] 创建插屏失败：{e.Message}");
             }
             Debug.LogWarning("插屏广告开始加载，本次先不展示");
-            return;
+            return false;
         }
 
         bool loaded = false;
@@ -146,17 +148,21 @@ public class TikTokPlatform : IAdPlatform
         if (!loaded)
         {
             Debug.LogWarning("插屏广告尚未加载完成，本次跳过");
-            return;
+            return false;
         }
 
         try
         {
+            this.interAdOnClose = onClose;
             interAdIns.Show();
             lastShowTime = now;
+            return true;
         }
         catch (Exception e)
         {
+            this.interAdOnClose = null;
             Debug.LogWarning($"[抖音广告] 展示插屏异常：{e.Message}");
+            return false;
         }
     }
 
@@ -166,19 +172,31 @@ public class TikTokPlatform : IAdPlatform
         interAdIns.OnClose += () =>
         {
             Debug.Log("插屏广告关闭");
+            // 0.先把关闭回调取出来，重建实例会把事件清空
+            var onCloseCb = this.interAdOnClose;
+            this.interAdOnClose = null;
             // 1.销毁实例
             this.RemoveInterstitialAd();
             // 2.重新创建新的广告实例
             try { this.CreateInterstitialAd(); }
             catch (Exception e) { Debug.LogWarning($"[抖音广告] 预创建插屏失败：{e.Message}"); }
-            // 3.发送埋点
-            this.SendGameAddiction();
+            // 3.先通知上层恢复游戏（埋点失败也不能让游戏停在暂停状态）
+            try { onCloseCb?.Invoke(); }
+            catch (Exception e) { Debug.LogWarning($"[抖音广告] 插屏关闭回调异常：{e.Message}"); }
+            // 4.发送埋点
+            try { this.SendGameAddiction(); }
+            catch (Exception e) { Debug.LogWarning($"[抖音广告] 插屏埋点异常：{e.Message}"); }
         };
         interAdIns.OnLoad += () => Debug.Log("插屏广告加载完成");
         interAdIns.OnError += (code, message) =>
         {
             Debug.LogWarning($"插屏广告异常 ： {code}  {message}");
+            // 加载/展示失败也算结束，别让上层一直停在暂停状态
+            var onCloseCb = this.interAdOnClose;
+            this.interAdOnClose = null;
             this.RemoveInterstitialAd();
+            try { onCloseCb?.Invoke(); }
+            catch (Exception e) { Debug.LogWarning($"[抖音广告] 插屏错误回调异常：{e.Message}"); }
         };
         interAdIns.Load();
     }

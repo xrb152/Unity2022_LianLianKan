@@ -17,6 +17,8 @@ public class SettingBar : Popup {
 		isOpen = !isOpen;
 		if (isOpen) {
             showPopup();
+            // 打开设置算一次插屏机会（是否真的展示由 AdManager 里的频控决定）
+            AdManager.TryShowInterstitial("打开设置");
         } else {
             hidePopup();
         }

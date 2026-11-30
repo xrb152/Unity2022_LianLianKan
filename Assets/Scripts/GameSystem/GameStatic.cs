@@ -206,12 +206,14 @@ public class GameStatic : MonoBehaviour {
 
     public void showAds()
     {
-  
+        // 场景按钮（暂停面板里的退出/返回）挂的是这个空方法，这里接上插屏
+        ShowAds();
     }
 
     public static void ShowAds()
     {
-     
+        // 关卡切换 / 重玩 / 返回主菜单时的一次插屏机会
+        AdManager.TryShowInterstitial("关卡切换");
     }
 
     public static void updateItemNumber(){

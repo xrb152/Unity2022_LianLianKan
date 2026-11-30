@@ -42,6 +42,8 @@ public class ResultBar : MonoBehaviour
         //play sound game over
         SoundSystem.ins.playSoundGameOver();
         SoundSystem.ins.play_music_back();
+        // 关卡失败：结算界面弹出的动画播完后再请求插屏，避免盖住面板
+        AdManager.TryShowInterstitial("关卡失败");
     }
 
     public void showResult(int star, int score, int level, bool isVictory)
@@ -112,6 +114,9 @@ public class ResultBar : MonoBehaviour
             btnNext.SetActive(true);
             //btnRank.SetActive (false);
         }
+
+        // 通关结算：和失败一样记一次插屏机会，真正弹不弹由频控决定
+        AdManager.TryShowInterstitial("关卡成功");
     }
 
     public void hideResult()

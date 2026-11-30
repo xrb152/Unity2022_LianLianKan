@@ -939,11 +939,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   adPlatformType: 0
-  AppId: tt1ede686380a0448002
+  AppId: tt945ee2e30a2c600802
   videoAdIdList:
-  - 13a9ij4f853g9a1abm
+  - 7kl5ccol3ap28h0abo
   interAdIdList:
-  - 267opbvkyti6chi55t
+  - 2du3ejh57ip1rvoat3
 --- !u!4 &173435431
 Transform:
   m_ObjectHideFlags: 0
@@ -2813,6 +2813,9 @@ MonoBehaviour:
   hudPosition: {x: -108.5, y: -96.1}
   hudSize: {x: 164, y: 48.8}
   recoverInterval: 5
+  anchorEdgeButtons: 1
+  jiliRightMargin: 16
+  cebianLeftMargin: 14
 --- !u!1 &448284879
 GameObject:
   m_ObjectHideFlags: 0

@@ -892,7 +892,7 @@ PlayerSettings:
   scriptingDefineSymbols:
     Android: 
     Standalone: CROSS_PLATFORM_INPUT
-    WebGL: TTSDK_MIX_ENGINE
+    WebGL: TTSDK_PRESENT;TTSDK_MIX_ENGINE
     Windows Store Apps: MOBILE_INPUT
     iPhone: 
   additionalCompilerArguments: {}

@@ -99,6 +99,8 @@ public class GameStatic : MonoBehaviour {
 		playerInfo = _playerInfo;
 		
 		inputName = _inputName;
+		// 进场景时扫一遍点击连线，把「目标为空」的死按钮打出来并尽量修掉
+		UiBindFix.Run (SceneManager.GetActiveScene ().name);
 		//loadAds ();
 		//if (SceneManager.GetActiveScene ().name == "Main" && Save.getTutorialStatus() != 0 ) {
 		//	//google play service
@@ -360,13 +362,20 @@ public class GameStatic : MonoBehaviour {
 			return;
 		}
 		Popup popup = go.GetComponent<Popup> ();
+		// Popup 可能挂在外壳（StorePanel）而不是 Store 本身，两边都找一次
+		if (popup == null && go.transform.parent != null) {
+			popup = go.transform.parent.GetComponent<Popup> ();
+		}
 		if (popup != null) {
 			popup.showPopup ();
-		} else if (go.transform.parent != null) {
-			go.transform.parent.gameObject.SetActive (true);
-		} else {
-			go.SetActive (true);
+			return;
 		}
+
+		// 没有 Popup 组件时至少把面板摆出来：先关掉可能残留的隐藏，再激活
+		CustomDebug.Log ("openStorePanel :: " + go.name + " 上没有 Popup 组件，直接激活");
+		if (go.transform.parent != null)
+			go.transform.parent.gameObject.SetActive (true);
+		go.SetActive (true);
 	}
 
 	public static void loadOldGameRegular() {

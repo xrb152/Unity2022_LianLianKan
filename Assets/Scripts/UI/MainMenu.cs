@@ -111,18 +111,32 @@ public class MainMenu : MonoBehaviour {
     //}
 
     public void showChooseModePopup() {
-		chooseModePopup.transform.parent.gameObject.SetActive(true);
-        chooseModePopup.GetComponent<Animator>().Play("showpause");
+        // 面板缺引用时不能直接 NRE —— 否则 GameModePanel 的黑色遮罩已经激活、面板却没回来，
+        // 表现就是「点了绿键整屏变黑，什么界面都没有」。
+        if (chooseModePopup == null) {
+            Debug.LogWarning("[MainMenu] chooseModePopup 没绑定，无法打开选择模式面板");
+            return;
+        }
+        PanelFx.Show(this, chooseModePopup.transform as RectTransform, chooseModePopup.transform.parent != null
+            ? chooseModePopup.transform.parent.gameObject : chooseModePopup,
+            "showpause");
     }
 
 	public void hideChoo2seModePopup() {
-        Invoke("hideParent", 0.2f);
-        chooseModePopup.GetComponent<Animator>().Play("hidepause");
+        if (chooseModePopup == null)
+            return;
+        PanelFx.Hide(this, chooseModePopup.transform as RectTransform, chooseModePopup.transform.parent != null
+            ? chooseModePopup.transform.parent.gameObject : chooseModePopup,
+            "hidepause");
 	}
 
     void hideParent()
     {
-        chooseModePopup.transform.parent.gameObject.SetActive(false);
+        if (chooseModePopup == null) return;
+        if (chooseModePopup.transform.parent != null)
+            chooseModePopup.transform.parent.gameObject.SetActive(false);
+        else
+            chooseModePopup.SetActive(false);
     }
 
     //public void hideBannerView() {

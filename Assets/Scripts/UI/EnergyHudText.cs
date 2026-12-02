@@ -204,13 +204,27 @@ public class EnergyHudText : MonoBehaviour
     void EnsureButton(GameObject go)
     {
         Button btn = go.GetComponent<Button>();
-        if (btn != null)
+        if (btn == null)
+        {
+            btn = go.AddComponent<Button>();
+            Image img = go.GetComponent<Image>();
+            if (img != null)
+                btn.targetGraphic = img;
+            btn.onClick.AddListener(delegate { GameStatic.openStorePanel(); });
             return;
-        btn = go.AddComponent<Button>();
-        Image img = go.GetComponent<Image>();
-        if (img != null)
-            btn.targetGraphic = img;
-        btn.onClick.AddListener(delegate { GameStatic.openStorePanel(); });
+        }
+
+        // 场景里的按钮可能「连线还在、目标对象被删了」（GamePlay 的钻石条就是 fileID: 0），
+        // 点下去什么都不发生。这种情况补一个运行时监听，否则玩家会以为加号是假的。
+        int calls = btn.onClick.GetPersistentEventCount();
+        bool broken = calls == 0;
+        if (!broken && btn.onClick.GetPersistentTarget(0) == null)
+            broken = true;
+        if (broken)
+        {
+            Debug.LogWarning("[EnergyHudText] " + go.name + " 的加号按钮没有有效点击目标，运行时补绑商店");
+            btn.onClick.AddListener(delegate { GameStatic.openStorePanel(); });
+        }
     }
 
     /// <summary>领取奖励按钮原来紧贴钻石条，体力条插进来后要往下让位。</summary>

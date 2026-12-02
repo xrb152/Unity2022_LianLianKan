@@ -302,8 +302,8 @@ public class Map : MonoBehaviour
 			//hideBannerView ();
 		} else {
 			ToastManager.showToast(StringUtils.message_not_enough_ruby);
-			Popup popupScript = GameStatic.store.GetComponent<Popup> ();
-            popupScript.showPopup ();
+			// 统一走带兜底的入口：store 引用为空 / Popup 挂在外壳上都能打开
+			GameStatic.openStorePanel ();
 		}
 	}
 	/** When user eat three pokemon same time and one has no pokemon to eat with*/

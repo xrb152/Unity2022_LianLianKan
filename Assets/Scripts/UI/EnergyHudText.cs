@@ -37,10 +37,41 @@ public class EnergyHudText : MonoBehaviour
     void Start()
     {
         EnsureUI();
+        PolishHudColors();
         if (anchorEdgeButtons)
             AnchorEdgeButtons();
         nextRecover = Time.unscaledTime + recoverInterval;
         Refresh(true);
+    }
+
+    /// <summary>
+    /// 条底换成米白纸面后，原来「白色数字 + 黑描边」在浅底上几乎看不见，
+    /// 这里把钻石条和体力条的数字统一改成墨绿，描边改成淡白。
+    /// 体力条的数字是代码新建的，钻石条的是场景里的，两条都过一遍。
+    /// </summary>
+    void PolishHudColors()
+    {
+        TintNum("RubyInfo");
+        TintNum("EnergyInfo");
+    }
+
+    static readonly Color NumInk = new Color32(0x2F, 0x4F, 0x45, 0xFF);
+
+    static void TintNum(string rootName)
+    {
+        GameObject root = GameObject.Find(rootName);
+        if (root == null)
+            return;
+        Transform num = root.transform.Find("Num");
+        Text t = num != null ? num.GetComponent<Text>() : root.GetComponentInChildren<Text>();
+        if (t == null)
+            return;
+        t.color = NumInk;
+        Outline outline = t.GetComponent<Outline>();
+        if (outline == null)
+            outline = t.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(1f, 1f, 1f, 0.55f);
+        outline.effectDistance = new Vector2(1f, -1f);
     }
 
     /// <summary>
@@ -79,6 +110,7 @@ public class EnergyHudText : MonoBehaviour
     {
         // 从关卡/商店回到主界面时立刻刷新，避免显示旧值
         lastVersion = -1;
+        PolishHudColors();
         Refresh(true);
     }
 
@@ -169,14 +201,14 @@ public class EnergyHudText : MonoBehaviour
         txt = numGo.AddComponent<Text>();
         txt.font = FindUIFont();
         txt.fontSize = 20;
-        txt.color = Color.white;
+        txt.color = NumInk;
         txt.alignment = TextAnchor.MiddleCenter;
         txt.horizontalOverflow = HorizontalWrapMode.Overflow;
         txt.verticalOverflow = VerticalWrapMode.Overflow;
         txt.raycastTarget = false;
 
         Outline outline = numGo.AddComponent<Outline>();
-        outline.effectColor = new Color(0f, 0f, 0f, 0.5f);
+        outline.effectColor = new Color(1f, 1f, 1f, 0.55f);
         outline.effectDistance = new Vector2(1f, -1f);
 
         // 绿色加号（纯装饰，点击冒泡到父级按钮）

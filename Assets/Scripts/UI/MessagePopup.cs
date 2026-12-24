@@ -2,6 +2,10 @@
 using System.Collections;
 using UnityEngine.UI;
 
+/// <summary>
+/// 通用消息弹窗（复活、奖励提示、通用警示）。
+/// 显示/隐藏统一走 <see cref="PanelFx"/>，不再依赖 Animator 把面板从屏幕外搬回来。
+/// </summary>
 public class MessagePopup : MonoBehaviour {
 	public Text text;
 	public RectTransform hidePos;
@@ -21,63 +25,59 @@ public class MessagePopup : MonoBehaviour {
 	}
 	public void showPopup(){
 		_moveUp ();
-		no.SetActive (true);
-		yes.SetActive (true);
-		numHint.text = "+" + GameConfig.num_hint_bonus;
-		numRandom.text = "+" + GameConfig.num_random_bonus;
-		numCoin.text = GameStatic.getCoinNeedToRecover() + "";
+		if (no != null) no.SetActive (true);
+		if (yes != null) yes.SetActive (true);
+		if (confirm != null) confirm.SetActive (false);
+		if (numHint != null) numHint.text = "+" + GameConfig.num_hint_bonus;
+		if (numRandom != null) numRandom.text = "+" + GameConfig.num_random_bonus;
+		if (numCoin != null) numCoin.text = GameStatic.getCoinNeedToRecover () + "";
 		GameStatic.coin_need_to_recover = GameStatic.getCoinNeedToRecover ();
 		//back.SetActive (true);
 		//rubyInfo.SetActive (true);
 	}
 	public void showPopup(string mes){
 		_moveUp ();
-		text.text = mes;
+		if (text != null) text.text = mes;
 		//back.SetActive (true);
-		no.SetActive (false);
-		yes.SetActive (false);
-		confirm.SetActive (true);
+		if (no != null) no.SetActive (false);
+		if (yes != null) yes.SetActive (false);
+		if (confirm != null) confirm.SetActive (true);
 	}
 	public void showYesNo(string mes){
 		_moveUp ();
-		text.text = mes;
+		if (text != null) text.text = mes;
 		//back.SetActive (true);
-		no.SetActive (true);
-		yes.SetActive (true);
-		confirm.SetActive (false);
+		if (no != null) no.SetActive (true);
+		if (yes != null) yes.SetActive (true);
+		if (confirm != null) confirm.SetActive (false);
 	}
+
 	void _moveUp(){
-        transform.parent.gameObject.SetActive(true);
-        GetComponent<Animator>().Play("showpause");
-        //iTween.ValueTo(gameObject, iTween.Hash(
-        //	"from", hidePos.anchoredPosition,
-        //	"to", showPos.anchoredPosition,
-        //	"time", 0.2f,
-        //	"onupdatetarget", this.gameObject, 
-        //	"onupdate", "MoveGuiElement"));
+        if (rect == null)
+            rect = GetComponent<RectTransform> ();
+
+        GameObject container = transform.parent != null ? transform.parent.gameObject : gameObject;
+        PanelFx.Show (this, rect, container, "showpause");
     }
+
 	public void MoveGuiElement(Vector2 position){
-		rect.anchoredPosition3D = position;
+		if (rect != null)
+			rect.anchoredPosition3D = position;
 	}
+
 	public void hidePopup(){
-        Invoke("hideParent", 0.2f);
-        GetComponent<Animator>().Play("hidepause");
-        //iTween.ValueTo(gameObject, iTween.Hash(
-        //	"from", showPos.anchoredPosition,
-        //	"to", hidePos.anchoredPosition,
-        //	"time", 0.2f,
-        //	"onupdatetarget", this.gameObject, 
-        //	"onupdate", "MoveGuiElement"));
-        //if (back != null) {
-        //	back.SetActive (false);	
-        //}
-  //      if (rubyInfo != null) {
-		//	rubyInfo.SetActive (false);
-		//}
+        if (rect == null)
+            rect = GetComponent<RectTransform> ();
+
+        GameObject container = transform.parent != null ? transform.parent.gameObject : gameObject;
+        PanelFx.Hide (this, rect, container, "hidepause");
 	}
 
     void hideParent()
     {
-        transform.parent.gameObject.SetActive(false);
+        if (transform.parent != null)
+            transform.parent.gameObject.SetActive(false);
+        else
+            gameObject.SetActive(false);
     }
 }

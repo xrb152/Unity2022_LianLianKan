@@ -24,6 +24,10 @@ public class Map : MonoBehaviour
 	public Vec2 POS2;
 	public Vec2 HINT_POS1;
 	public Vec2 HINT_POS2;
+	// 屏幕上当前正在高亮的那一对。用来避免「再点一次提示，扣了道具但画面没变化」
+	bool hintShown = false;
+	Vec2 hintShown1;
+	Vec2 hintShown2;
 	public Vector3[][] POS;
 	public static int MIN_X;
 	public static int MIN_Y;
@@ -93,11 +97,10 @@ public class Map : MonoBehaviour
 		LPath = new ArrayList ();
 		keyLPath = new ArrayList ();
 		LMap(row, col);
+		hideChangeButtons ();
 		if (isTutorial) {
 			logicLevel.setLevelForTutorial();
-			if (Save.getTutorialChangeUI() == 0) {
-				tutorialObj.SetActive(true);
-			}
+			// 换卡按钮已经下掉，当初指向它的那个一次性手指提示（tutorialObj）也不再弹了
 		} else {
 			logicLevel.setLevel (GameStatic.currentLevel);
 		}
@@ -299,8 +302,8 @@ public class Map : MonoBehaviour
 			//hideBannerView ();
 		} else {
 			ToastManager.showToast(StringUtils.message_not_enough_ruby);
-			Popup popupScript = GameStatic.store.GetComponent<Popup> ();
-            popupScript.showPopup ();
+			// 统一走带兜底的入口：store 引用为空 / Popup 挂在外壳上都能打开
+			GameStatic.openStorePanel ();
 		}
 	}
 	/** When user eat three pokemon same time and one has no pokemon to eat with*/
@@ -954,17 +957,36 @@ public class Map : MonoBehaviour
 		POS2 = null;
 	}
 
+	/// <summary>
+	/// 提示。先确认这一关现在真的还有能消的对子，再扣道具。
+	/// 原来直接拿 list_pokemon_can_eat 的旧数据用：吃牌、自动补充之后列表会过期，
+	/// 可能提示到已经消不掉的位置，玩家看不到高亮，等于白扣一个提示。
+	/// </summary>
 	public void Hint(){
-		int count = list_pokemon_can_eat1.Count;
+		int count = getNumberPokemonCanEat ();
 		if (count == 0) {
+			ToastManager.showToast (StringUtils.no_hint_available);
 			return;
 		}
-		int r = Random.Range (0, count);
-		if (r == count) {
-			r = count - 1;
+
+		// 挑一对和屏幕上正在高亮的不同的；如果只剩这一对，就重放一次高亮、不再扣道具
+		int start = Random.Range (0, count);
+		int pick = -1;
+		for (int i = 0; i < count; i++) {
+			int idx = (start + i) % count;
+			if (isSameAsShownHint (idx))
+				continue;
+			pick = idx;
+			break;
 		}
-		HINT_POS1 = (Vec2)list_pokemon_can_eat1 [r];
-		HINT_POS2 = (Vec2)list_pokemon_can_eat2 [r];
+		if (pick < 0) {
+			playHintAnim (hintShown1, hintShown2);
+			return;
+		}
+
+		HINT_POS1 = (Vec2)list_pokemon_can_eat1 [pick];
+		HINT_POS2 = (Vec2)list_pokemon_can_eat2 [pick];
+
         if (!isTutorial)
         {
             if (!hintController.useHintItem() && !GameConfig.DEBUG_KEY)
@@ -977,23 +999,40 @@ public class Map : MonoBehaviour
 			Select (HINT_POS2);
 			return;
 		}
-		GameObject pokemon = null;
-		if (HINT_POS1 != null) {
-			pokemon = getPokemon (HINT_POS1.R, HINT_POS1.C);
-		}
-		if (pokemon != null) {
-			pokemon.GetComponent<Pokemon>().Hint();
-		}
-		if (HINT_POS2 != null) {
-			pokemon = getPokemon(HINT_POS2.R, HINT_POS2.C);
-		}
-		if (pokemon != null) {
-			pokemon.GetComponent<Pokemon>().Hint();
-		}
 
+		hintShown = true;
+		hintShown1 = HINT_POS1;
+		hintShown2 = HINT_POS2;
+		playHintAnim (HINT_POS1, HINT_POS2);
+	}
+
+	bool isSameAsShownHint(int idx) {
+		if (!hintShown || hintShown1 == null || hintShown2 == null)
+			return false;
+		Vec2 p1 = (Vec2)list_pokemon_can_eat1 [idx];
+		Vec2 p2 = (Vec2)list_pokemon_can_eat2 [idx];
+		return p1.R == hintShown1.R && p1.C == hintShown1.C
+			&& p2.R == hintShown2.R && p2.C == hintShown2.C;
+	}
+
+	void playHintAnim(Vec2 p1, Vec2 p2) {
+		GameObject pokemon = null;
+		if (p1 != null) {
+			pokemon = getPokemon (p1.R, p1.C);
+		}
+		if (pokemon != null) {
+			pokemon.GetComponent<Pokemon>().Hint();
+		}
+		if (p2 != null) {
+			pokemon = getPokemon (p2.R, p2.C);
+		}
+		if (pokemon != null) {
+			pokemon.GetComponent<Pokemon>().Hint();
+		}
 	}
 
 	void RemoveHint(){
+		hintShown = false;
 		GameObject pokemon = null;
 		if (HINT_POS1 != null) {
 			pokemon = getPokemon (HINT_POS1.R, HINT_POS1.C);
@@ -2239,7 +2278,31 @@ public class Map : MonoBehaviour
 		return listAfter;
 	}
 
+	/// <summary>
+	/// 隐藏「换一套卡片」按钮（SettingBar 里那个 btnChange / Change 对象）。
+	/// 卡片现在由 TileThemeManager 统一提供，只有主题这一套，三皮肤轮换已经没有意义；
+	/// 按钮留着玩家点了只会看到画面闪一下，属于「点了没反应」的虚假按钮。
+	///
+	/// 场景里也把它标成 inactive 了，但 Unity 编辑器不重读磁盘上的场景文件，
+	/// 这里按名字兜底扫一遍（只认挂着 Button 的 Change，避免误伤同名的纯文本节点）。
+	/// </summary>
+	void hideChangeButtons() {
+		Canvas[] canvases = UnityEngine.Object.FindObjectsOfType<Canvas> ();
+		for (int i = 0; i < canvases.Length; i++) {
+			Transform[] all = canvases [i].GetComponentsInChildren<Transform> (true);
+			for (int j = 0; j < all.Length; j++) {
+				if (all [j].name != "Change")
+					continue;
+				if (all [j].GetComponent<UnityEngine.UI.Button> () == null)
+					continue;
+				all [j].gameObject.SetActive (false);
+			}
+		}
+	}
+
 	public void changeUI(){
+		// 按钮已隐藏，这里保留是为了不让场景里 Button.onClick 的引用变成 Missing。
+		// 真要恢复三套卡片皮肤，把 hideChangeButtons() 去掉即可。
 		int usePack = Save.getUsedPack ();
 		if (Save.isShowClassicUI ()) {
 			Save.usePack (++usePack % 3);
@@ -2248,7 +2311,8 @@ public class Map : MonoBehaviour
 		}
 		reloadUI ();
 		Save.saveTutorialChangeUI(1);
-		tutorialObj.SetActive(false);
+		if (tutorialObj != null)
+			tutorialObj.SetActive(false);
 	}
 
 	//for ads banner

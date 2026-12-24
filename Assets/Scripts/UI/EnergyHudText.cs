@@ -22,6 +22,11 @@ public class EnergyHudText : MonoBehaviour
     [Header("在线恢复结算间隔（秒）")]
     public float recoverInterval = 5f;
 
+    [Header("jiliBtn / cebianBtn 贴屏幕左右边缘")]
+    public bool anchorEdgeButtons = true;
+    public float jiliRightMargin = 16f;
+    public float cebianLeftMargin = 14f;
+
     const string BAR_PATH = "Images/MainUI/energynumber";
     const string PLUS_PATH = "Images/MainUI/btnAddcoin";
 
@@ -32,14 +37,80 @@ public class EnergyHudText : MonoBehaviour
     void Start()
     {
         EnsureUI();
+        PolishHudColors();
+        if (anchorEdgeButtons)
+            AnchorEdgeButtons();
         nextRecover = Time.unscaledTime + recoverInterval;
         Refresh(true);
+    }
+
+    /// <summary>
+    /// 条底换成米白纸面后，原来「白色数字 + 黑描边」在浅底上几乎看不见，
+    /// 这里把钻石条和体力条的数字统一改成墨绿，描边改成淡白。
+    /// 体力条的数字是代码新建的，钻石条的是场景里的，两条都过一遍。
+    /// </summary>
+    void PolishHudColors()
+    {
+        TintNum("RubyInfo");
+        TintNum("EnergyInfo");
+    }
+
+    static readonly Color NumInk = new Color32(0x2F, 0x4F, 0x45, 0xFF);
+
+    static void TintNum(string rootName)
+    {
+        GameObject root = GameObject.Find(rootName);
+        if (root == null)
+            return;
+        Transform num = root.transform.Find("Num");
+        Text t = num != null ? num.GetComponent<Text>() : root.GetComponentInChildren<Text>();
+        if (t == null)
+            return;
+        t.color = NumInk;
+        Outline outline = t.GetComponent<Outline>();
+        if (outline == null)
+            outline = t.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(1f, 1f, 1f, 0.55f);
+        outline.effectDistance = new Vector2(1f, -1f);
+    }
+
+    /// <summary>
+    /// 两个角落按钮贴屏幕左右边缘：jiliBtn（领奖）靠右、cebianBtn（侧边栏）靠左。
+    /// 场景里已经是边缘锚点了，这里再兜一次——Unity 编辑器不重读磁盘上的场景，
+    /// 主界面开着的时候只改 YAML，Play 起来还是旧的中点锚点。
+    /// 位置按「缩放后的实际宽度 + 固定边距」算，以后换图、改 LocalScale 都不用再对数字。
+    /// </summary>
+    void AnchorEdgeButtons()
+    {
+        AnchorEdge("jiliBtn", 1f, jiliRightMargin, 64f);
+        AnchorEdge("cebianBtn", 0f, cebianLeftMargin, 0f);
+    }
+
+    /// <summary>side = 0 贴左、1 贴右；y 是相对竖直中心的偏移。</summary>
+    static void AnchorEdge(string name, float side, float margin, float y)
+    {
+        GameObject go = GameObject.Find(name);
+        if (go == null)
+            return;
+        RectTransform rt = go.transform as RectTransform;
+        if (rt == null)
+            return;
+
+        // 锚点改成同一个点之后，rect.size 就等于 sizeDelta，先取再改
+        float visualHalf = rt.rect.size.x * Mathf.Abs(rt.localScale.x) * 0.5f;
+        float offset = margin + visualHalf;
+
+        rt.anchorMin = new Vector2(side, 0.5f);
+        rt.anchorMax = new Vector2(side, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(side > 0.5f ? -offset : offset, y);
     }
 
     void OnEnable()
     {
         // 从关卡/商店回到主界面时立刻刷新，避免显示旧值
         lastVersion = -1;
+        PolishHudColors();
         Refresh(true);
     }
 
@@ -130,14 +201,14 @@ public class EnergyHudText : MonoBehaviour
         txt = numGo.AddComponent<Text>();
         txt.font = FindUIFont();
         txt.fontSize = 20;
-        txt.color = Color.white;
+        txt.color = NumInk;
         txt.alignment = TextAnchor.MiddleCenter;
         txt.horizontalOverflow = HorizontalWrapMode.Overflow;
         txt.verticalOverflow = VerticalWrapMode.Overflow;
         txt.raycastTarget = false;
 
         Outline outline = numGo.AddComponent<Outline>();
-        outline.effectColor = new Color(0f, 0f, 0f, 0.5f);
+        outline.effectColor = new Color(1f, 1f, 1f, 0.55f);
         outline.effectDistance = new Vector2(1f, -1f);
 
         // 绿色加号（纯装饰，点击冒泡到父级按钮）
@@ -165,13 +236,27 @@ public class EnergyHudText : MonoBehaviour
     void EnsureButton(GameObject go)
     {
         Button btn = go.GetComponent<Button>();
-        if (btn != null)
+        if (btn == null)
+        {
+            btn = go.AddComponent<Button>();
+            Image img = go.GetComponent<Image>();
+            if (img != null)
+                btn.targetGraphic = img;
+            btn.onClick.AddListener(delegate { GameStatic.openStorePanel(); });
             return;
-        btn = go.AddComponent<Button>();
-        Image img = go.GetComponent<Image>();
-        if (img != null)
-            btn.targetGraphic = img;
-        btn.onClick.AddListener(delegate { GameStatic.openStorePanel(); });
+        }
+
+        // 场景里的按钮可能「连线还在、目标对象被删了」（GamePlay 的钻石条就是 fileID: 0），
+        // 点下去什么都不发生。这种情况补一个运行时监听，否则玩家会以为加号是假的。
+        int calls = btn.onClick.GetPersistentEventCount();
+        bool broken = calls == 0;
+        if (!broken && btn.onClick.GetPersistentTarget(0) == null)
+            broken = true;
+        if (broken)
+        {
+            Debug.LogWarning("[EnergyHudText] " + go.name + " 的加号按钮没有有效点击目标，运行时补绑商店");
+            btn.onClick.AddListener(delegate { GameStatic.openStorePanel(); });
+        }
     }
 
     /// <summary>领取奖励按钮原来紧贴钻石条，体力条插进来后要往下让位。</summary>

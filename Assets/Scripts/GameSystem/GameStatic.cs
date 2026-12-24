@@ -99,6 +99,8 @@ public class GameStatic : MonoBehaviour {
 		playerInfo = _playerInfo;
 		
 		inputName = _inputName;
+		// 进场景时扫一遍点击连线，把「目标为空」的死按钮打出来并尽量修掉
+		UiBindFix.Run (SceneManager.GetActiveScene ().name);
 		//loadAds ();
 		//if (SceneManager.GetActiveScene ().name == "Main" && Save.getTutorialStatus() != 0 ) {
 		//	//google play service
@@ -206,12 +208,14 @@ public class GameStatic : MonoBehaviour {
 
     public void showAds()
     {
-  
+        // 场景按钮（暂停面板里的退出/返回）挂的是这个空方法，这里接上插屏
+        ShowAds();
     }
 
     public static void ShowAds()
     {
-     
+        // 关卡切换 / 重玩 / 返回主菜单时的一次插屏机会
+        AdManager.TryShowInterstitial("关卡切换");
     }
 
     public static void updateItemNumber(){
@@ -317,24 +321,20 @@ public class GameStatic : MonoBehaviour {
 		mapData = null;
 		if (currentMode == Const.GAME_MODE_HARD1) {
 			maxLevel = GameConfig.num_level_hard1;
-			currentHint = GameConfig.default_num_hint_hard1;
-			currentRandom = GameConfig.default_num_random_hard1;
 		} else if (currentMode == Const.GAME_MODE_HARD2) {
 			maxLevel = GameConfig.num_level_hard2;
-			currentHint = GameConfig.default_num_hint_hard2;
-			currentRandom = GameConfig.default_num_random_hard2;
 		} else {
 			maxLevel = GameConfig.num_level;
-			currentHint = GameConfig.default_num_hint_normal;
-			currentRandom = GameConfig.default_num_random_normal;
 		}
 		Save.saveLevel (1);
 		Save.saveScore (0);
 		Save.saveMapData("");
 		Save.saveGameMode (mode);
 		Save.setCountPlayAgain(0);
-		ItemController.setHintItem (currentHint);
-		ItemController.setRandomItem (currentRandom);
+		// 道具属于账号：新开一局沿用存档里剩下的数量，不重置、不赠送。
+		// 想调新玩家的初始道具，改 GameConfig.num_item_hint_start / num_item_random_start。
+		currentHint = ItemController.getNumHintItem ();
+		currentRandom = ItemController.getNumRandomItem ();
 		SoundSystem.ins.play_music_back ();
 		return true;
 	}
@@ -362,13 +362,20 @@ public class GameStatic : MonoBehaviour {
 			return;
 		}
 		Popup popup = go.GetComponent<Popup> ();
+		// Popup 可能挂在外壳（StorePanel）而不是 Store 本身，两边都找一次
+		if (popup == null && go.transform.parent != null) {
+			popup = go.transform.parent.GetComponent<Popup> ();
+		}
 		if (popup != null) {
 			popup.showPopup ();
-		} else if (go.transform.parent != null) {
-			go.transform.parent.gameObject.SetActive (true);
-		} else {
-			go.SetActive (true);
+			return;
 		}
+
+		// 没有 Popup 组件时至少把面板摆出来：先关掉可能残留的隐藏，再激活
+		CustomDebug.Log ("openStorePanel :: " + go.name + " 上没有 Popup 组件，直接激活");
+		if (go.transform.parent != null)
+			go.transform.parent.gameObject.SetActive (true);
+		go.SetActive (true);
 	}
 
 	public static void loadOldGameRegular() {
@@ -446,15 +453,16 @@ public class GameStatic : MonoBehaviour {
 	}
 
 	public static void saveGameRegularForReplay() {
-		currentHint += GameConfig.num_hint_bonus;
-		currentRandom += GameConfig.num_random_bonus;
+		// 复活补偿直接加进当前关的道具池：Replay() 是原地重建地图、不重算关卡定量，所以加完就生效
+		ItemController.addHintItem (GameConfig.num_hint_bonus);
+		ItemController.addRandomItem (GameConfig.num_random_bonus);
+		currentHint = ItemController.getNumHintItem ();
+		currentRandom = ItemController.getNumRandomItem ();
 		countPlayAgain++;
 		Save.saveLevel (currentLevel);
 		Save.saveScore (currentScore);
 		Save.saveMapData ("");
 		Save.setCountPlayAgain(countPlayAgain);
-		ItemController.setHintItem (currentHint);
-		ItemController.setRandomItem (currentRandom);
 		mapData = null;
 	}
 
@@ -474,15 +482,14 @@ public class GameStatic : MonoBehaviour {
 		countPlayAgain = 0;
 		mapData = null;
 		maxLevel = GameConfig.num_level_event;
-		currentHint = GameConfig.default_num_hint_event;
-		currentRandom = GameConfig.default_num_random_event;
 		Save.saveLevelEvent (1);
 		Save.saveScoreEvent (0);
 		Save.saveMapDataEvent("");
 		// Save.saveGameMode (mode);
 		Save.setCountPlayEventAgain(0);
-		ItemController.setHintItem (currentHint);
-		ItemController.setRandomItem (currentRandom);
+		// 道具属于账号（活动模式是另一套 key，互不影响），直接读存档
+		currentHint = ItemController.getNumHintItem ();
+		currentRandom = ItemController.getNumRandomItem ();
 		SoundSystem.ins.play_music_back ();
 	}
 
@@ -562,15 +569,15 @@ public class GameStatic : MonoBehaviour {
 	}
 
 	public static void saveGameEventForReplay() {
-		currentHint += GameConfig.num_hint_bonus;
-		currentRandom += GameConfig.num_random_bonus;
+		ItemController.addHintItem (GameConfig.num_hint_bonus);
+		ItemController.addRandomItem (GameConfig.num_random_bonus);
+		currentHint = ItemController.getNumHintItem ();
+		currentRandom = ItemController.getNumRandomItem ();
 		countPlayAgain++;
 		Save.saveLevelEvent (currentLevel);
 		Save.saveScoreEvent (currentScore);
 		Save.saveMapDataEvent ("");
 		Save.setCountPlayEventAgain(countPlayAgain);
-		ItemController.setHintItem (currentHint);
-		ItemController.setRandomItem (currentRandom);
 		mapData = null;
 	}
 

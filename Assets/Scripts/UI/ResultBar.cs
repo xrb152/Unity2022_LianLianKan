@@ -2,6 +2,10 @@
 using System.Collections;
 using UnityEngine.UI;
 
+/// <summary>
+/// 结算面板（成功 / 失败共用）。显示隐藏统一走 <see cref="PanelFx"/>，
+/// 保证「只出现遮罩、面板停在屏幕外」的情况不会再发生。
+/// </summary>
 public class ResultBar : MonoBehaviour
 {
     public GameObject starBar;
@@ -21,115 +25,98 @@ public class ResultBar : MonoBehaviour
     //public GameObject btnRank;
     public GameObject btnNext;
 
+    GameObject Container
+    {
+        get { return transform.parent != null ? transform.parent.gameObject : gameObject; }
+    }
+
+    void SetStars(bool one, bool two, bool three)
+    {
+        if (starBar == null) return;
+        Animator anim = starBar.GetComponent<Animator>();
+        if (anim == null) return;
+        anim.SetBool("OneStar", one);
+        anim.SetBool("TwoStar", two);
+        anim.SetBool("ThreeStar", three);
+    }
+
     public void showFail(string reason, int score)
     {
-        transform.parent.gameObject.SetActive(true);
+        PanelFx.Show(this, transform as RectTransform, Container, "showpause");
 
-        GameStatic.timeBar.pause();
-        GameStatic.map.changeState(Map.MapState.result);
+        if (GameStatic.timeBar != null) GameStatic.timeBar.pause();
+        if (GameStatic.map != null) GameStatic.map.changeState(Map.MapState.result);
 
-        GetComponent<Animator>().Play("showpause");
-        //GetComponent<Animator>().SetTrigger("Running");
-        //transform.Find ("BackBlack").gameObject.SetActive (true);
         //txtReason.text = reason;
-        txtLevel.text = "关卡：" + GameStatic.currentLevel;
-        txtTime.text = "分数：" + score;
-        txtBest.text = "最高分：" + Save.getHighScore();
+        if (txtLevel != null) txtLevel.text = "关卡：" + GameStatic.currentLevel;
+        if (txtTime != null) txtTime.text = "分数：" + score;
+        if (txtBest != null) txtBest.text = "最高分：" + Save.getHighScore();
         //		energyBar.SetParent (posEnergyBar);
         //		energyBar.localPosition = new Vector3 (0, 0, 0);
         //stop sound
-        SoundSystem.ins.stop();
-        //play sound game over
-        SoundSystem.ins.playSoundGameOver();
-        SoundSystem.ins.play_music_back();
+        if (SoundSystem.ins != null)
+        {
+            SoundSystem.ins.stop();
+            //play sound game over
+            SoundSystem.ins.playSoundGameOver();
+            SoundSystem.ins.play_music_back();
+        }
+        // 关卡失败：结算界面弹出的动画播完后再请求插屏，避免盖住面板
+        AdManager.TryShowInterstitial("关卡失败");
     }
 
     public void showResult(int star, int score, int level, bool isVictory)
     {
-        transform.parent.gameObject.SetActive(true);
+        PanelFx.Show(this, transform as RectTransform, Container, "showpause");
 
         if (star > 0 && level + 2 > PlayerPrefs.GetInt(StringUtils.level_lock))
             PlayerPrefs.SetInt(StringUtils.level_lock, level + 2);
 
-        GameStatic.map.changeState(Map.MapState.result);
-        GameStatic.timeBar.pause();
+        if (GameStatic.map != null) GameStatic.map.changeState(Map.MapState.result);
+        if (GameStatic.timeBar != null) GameStatic.timeBar.pause();
         //transform.Find ("BackBlack").gameObject.SetActive (true);
-        starBar.GetComponent<Animator>().SetBool("OneStar", false);
-        starBar.GetComponent<Animator>().SetBool("TwoStar", false);
-        starBar.GetComponent<Animator>().SetBool("ThreeStar", false);
-        //GetComponent<Animator>().SetTrigger("Running");
-        GetComponent<Animator>().Play("showpause");
+        SetStars(false, false, false);
 
-        //if (star < 3)
-        //{
-        //    GameObject.Find("Star3").SetActive(false);
-        //}
-        //if (star < 2)
-        //{
-        //    GameObject.Find("Star2").SetActive(false);
-        //}
-        //if (star < 1)
-        //{
-        //    GameObject.Find("Star1").SetActive(false);
-        //}
+        if (star >= 1) SetStars(true, star >= 2, star >= 3);
 
-        if (star >= 1)
-        {
-            starBar.GetComponent<Animator>().SetBool("OneStar", true);
-        }
-        if (star >= 2)
-        {
-            starBar.GetComponent<Animator>().SetBool("TwoStar", true);
-        }
-        if (star >= 3)
-        {
-            starBar.GetComponent<Animator>().SetBool("ThreeStar", true);
-        }
         Save.saveScore(score, star, level);
-        if (star > 0)
-        {
-#if !UNITY_EDITOR
-#endif
-            //ParseController.saveLevelScore();
-        }
-        txtTime.text = "分数：" + score;
-        txtLevel.text = "关卡：" + level;
-        txtBest.text = "最高分：" + Save.getHighScore();
-        //txtResult.text = isVictory ? "Victory" : "Level Cleared";
+        if (txtTime != null) txtTime.text = "分数：" + score;
+        if (txtLevel != null) txtLevel.text = "关卡：" + level;
+        if (txtBest != null) txtBest.text = "最高分：" + Save.getHighScore();
         //stop soundback
-        SoundSystem.ins.stop();
-        //play sound win
-        SoundSystem.ins.playSoundGameWin();
-        SoundSystem.ins.play_music_back();
+        if (SoundSystem.ins != null)
+        {
+            SoundSystem.ins.stop();
+            //play sound win
+            SoundSystem.ins.playSoundGameWin();
+            SoundSystem.ins.play_music_back();
+        }
         //
-        if (GameStatic.currentLevel == GameStatic.maxLevel)
-        {
-            btnNext.SetActive(false);
-            //btnRank.SetActive (true);
-        }
-        else
-        {
-            btnNext.SetActive(true);
-            //btnRank.SetActive (false);
-        }
+        if (btnNext != null)
+            btnNext.SetActive(GameStatic.currentLevel != GameStatic.maxLevel);
+
+        // 通关结算：和失败一样记一次插屏机会，真正弹不弹由频控决定
+        AdManager.TryShowInterstitial("关卡成功");
     }
 
     public void hideResult()
     {
-        Invoke("hideParent", 0.2f);
+        PanelFx.Hide(this, transform as RectTransform, Container, "hidepause");
 
-        starBar.GetComponent<Animator>().SetBool("OneStar", false);
-        starBar.GetComponent<Animator>().SetBool("TwoStar", false);
-        starBar.GetComponent<Animator>().SetBool("ThreeStar", false);
-        //transform.Find ("BackBlack").gameObject.SetActive (false);
-        //GetComponent<Animator>().SetTrigger("Disappear");
-        GetComponent<Animator>().Play("hidepause");
-        starBar.GetComponent<Animator>().SetTrigger("Reset");
+        SetStars(false, false, false);
+        if (starBar != null)
+        {
+            Animator starAnim = starBar.GetComponent<Animator>();
+            if (starAnim != null) starAnim.SetTrigger("Reset");
+        }
         GameStatic.ShowAds();
     }
 
     void hideParent()
     {
-        transform.parent.gameObject.SetActive(false);
+        if (transform.parent != null)
+            transform.parent.gameObject.SetActive(false);
+        else
+            gameObject.SetActive(false);
     }
 }

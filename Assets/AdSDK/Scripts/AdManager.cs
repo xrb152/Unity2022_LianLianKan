@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -53,8 +54,28 @@ public class AdManager : MonoBehaviour
     [Header("插屏广告位")]
 
     public List<string> interAdIdList = new();
+
+    [Header("插屏广告策略")]
+    [Tooltip("两次插屏之间的最小间隔（秒）。抖音本身要求 ≥30s，这里更保守一些")]
+    public float interMinInterval = 45f;
+    [Tooltip("累计多少次触发机会才真正弹一次。触发点：关卡成功、关卡失败、打开设置、重开/下一关")]
+    public int interTriggerGap = 3;
+    [Tooltip("触发后延时多久再展示，避开结算/弹窗动画")]
+    public float interDelay = 0.8f;
+    [Tooltip("同一瞬间的多次触发（比如结算后马上点下一关）只算一次机会")]
+    public float interMergeWindow = 1.5f;
+
     private IAdPlatform platFormIns = null;
     private float lastAdClickTime;
+
+    // 插屏频控状态
+    private int interTriggerCount;
+    private float lastInterShowRealtime = -9999f;
+    private float lastTriggerRealtime = -9999f;
+    private Coroutine interPending;
+    private bool adPausedGame;
+    private float adSavedTimeScale = 1f;
+    private float adPauseDeadline;
 
      void Awake()
     {
@@ -162,12 +183,167 @@ public class AdManager : MonoBehaviour
     }
 
 
+    private void Update()
+    {
+        // 兜底：插屏的关闭回调万一没回来（SDK 异常/用户强杀广告页），
+        // 不能让游戏一直停在 Time.timeScale = 0。
+        if (this.adPausedGame && Time.realtimeSinceStartup > this.adPauseDeadline)
+        {
+            Debug.LogWarning("[广告] 插屏关闭回调超时，强制恢复游戏");
+            this.RestoreGameAfterAd();
+        }
+    }
+
     /// <summary>
-    /// 播放插屏广告
+    /// 播放插屏广告（强制展示，不走频控）。
+    /// 保留给旧的 DelayShowInterAd 之类「已经自己控制好时机」的调用方；
+    /// 游戏流程里请用 <see cref="RequestInterstitial"/> / <see cref="TryShowInterstitial"/>。
     /// </summary>
     public void ShowInterstitialAd()
     {
-        this.platFormIns?.ShowInterstitialAd(this.GetRandScreenAdId());
+        if (this.platFormIns == null)
+        {
+            Debug.LogWarning("[广告] 广告平台未就绪，跳过插屏");
+            return;
+        }
+
+        bool shown = this.platFormIns.ShowInterstitialAd(this.GetRandScreenAdId(), this.RestoreGameAfterAd);
+        if (shown)
+        {
+            this.lastInterShowRealtime = Time.realtimeSinceStartup;
+            this.PauseGameForAd();
+        }
+    }
+
+    /// <summary>
+    /// 游戏流程里的统一插屏入口（静态便捷版，场景里没挂 AdManager 时安全跳过）。
+    /// </summary>
+    /// <param name="scene">触发点名称，只用于日志排查</param>
+    public static void TryShowInterstitial(string scene)
+    {
+        AdManager ad = Instance;
+        if (ad == null)
+        {
+            Debug.Log($"[广告] 场景里没有 AdManager，跳过插屏（触发点：{scene}）");
+            return;
+        }
+
+        ad.RequestInterstitial(scene);
+    }
+
+    /// <summary>
+    /// 记一次插屏触发机会，满足频控才真正展示。
+    /// 规则：距上次展示 ≥ interMinInterval，且累计 interTriggerGap 次机会才弹一次；
+    /// 真正弹出来才清零，避免「预加载没好」白白消耗机会。
+    /// </summary>
+    public void RequestInterstitial(string scene)
+    {
+        if (this.platFormIns == null)
+        {
+            Debug.Log($"[广告] 广告平台未就绪，跳过插屏（触发点：{scene}）");
+            return;
+        }
+
+        // 买了去广告的玩家不弹
+        if (!Save.canShowAds())
+        {
+            Debug.Log($"[广告] 当前处于去广告状态，跳过插屏（触发点：{scene}）");
+            return;
+        }
+
+        // 已有一次等待展示，不再重复排队
+        if (this.interPending != null)
+        {
+            Debug.Log($"[广告] 已有待展示的插屏，忽略本次触发（触发点：{scene}）");
+            return;
+        }
+
+        float now = Time.realtimeSinceStartup;
+
+        // 同一次点击链上的多次调用（结算 + 紧接着的下一关）合并成一次机会
+        if (now - this.lastTriggerRealtime < this.interMergeWindow)
+        {
+            Debug.Log($"[广告] 与上次触发间隔过短，合并为一次机会（触发点：{scene}）");
+            return;
+        }
+
+        if (now - this.lastInterShowRealtime < this.interMinInterval)
+        {
+            float remain = this.interMinInterval - (now - this.lastInterShowRealtime);
+            Debug.Log($"[广告] 插屏冷却中，还需 {remain:F0}s，本次不出（触发点：{scene}）");
+            return;
+        }
+
+        this.lastTriggerRealtime = now;
+        this.interTriggerCount++;
+
+        if (this.interTriggerCount < this.interTriggerGap)
+        {
+            Debug.Log($"[广告] 插屏机会 {this.interTriggerCount}/{this.interTriggerGap}（触发点：{scene}）");
+            return;
+        }
+
+        this.interPending = StartCoroutine(this.ShowInterstitialDelayed(scene));
+    }
+
+    private IEnumerator ShowInterstitialDelayed(string scene)
+    {
+        if (this.interDelay > 0f)
+        {
+            yield return new WaitForSecondsRealtime(this.interDelay);
+        }
+
+        bool shown = false;
+        try
+        {
+            shown = this.platFormIns != null &&
+                    this.platFormIns.ShowInterstitialAd(this.GetRandScreenAdId(), this.RestoreGameAfterAd);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[广告] 展示插屏异常：{e.Message}");
+        }
+
+        if (shown)
+        {
+            this.lastInterShowRealtime = Time.realtimeSinceStartup;
+            this.interTriggerCount = 0;
+            this.PauseGameForAd();
+            Debug.Log($"[广告] 插屏已展示（触发点：{scene}）");
+        }
+        else
+        {
+            Debug.Log($"[广告] 插屏未就绪，本次不出，机会保留（{this.interTriggerCount}/{this.interTriggerGap}，触发点：{scene}）");
+        }
+
+        this.interPending = null;
+    }
+
+    /// <summary>插屏是全屏覆盖层，展示期间把游戏时间停住，防止玩家看广告时关卡在跑。</summary>
+    private void PauseGameForAd()
+    {
+        if (this.adPausedGame)
+        {
+            return;
+        }
+
+        this.adSavedTimeScale = Time.timeScale;
+        this.adPausedGame = true;
+        this.adPauseDeadline = Time.realtimeSinceStartup + 60f;
+        Time.timeScale = 0f;
+    }
+
+    /// <summary>插屏关闭（或加载失败）后恢复游戏。</summary>
+    private void RestoreGameAfterAd()
+    {
+        if (!this.adPausedGame)
+        {
+            return;
+        }
+
+        this.adPausedGame = false;
+        Time.timeScale = this.adSavedTimeScale;
+        Debug.Log("[广告] 插屏结束，游戏已恢复");
     }
 
     /// <summary>

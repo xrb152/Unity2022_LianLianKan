@@ -216,15 +216,20 @@ public class PaiHangBang : MonoBehaviour
             JsonData shareData = new JsonData()
             {
                 ["title"] = "快来试试这款有趣的游戏！",
-                ["content"] = "我在SaveMyPet中取得了高分，快来挑战我吧！",
+                ["content"] = "我在《闲舟静泛清波》里玩得停不下来，你也来试试！",
                 ["imageUrl"] = "", // 分享图片URL
                 ["shareType"] = 0 // 分享类型：0-图文分享
             };
             
             Debug.Log("准备分享游戏");
             
-            // 调用抖音分享API
-            TT.ShareAppMessage(shareData);
+            // 调用抖音分享API。官方 6.9.7 的 ShareAppMessage 要四个参数（数据 + 成功/失败/取消回调），
+            // 只传数据那个重载并不存在，真 SDK 下会编译不过。
+            TT.ShareAppMessage(
+                shareData,
+                result => Debug.Log("分享成功"),
+                errMsg => Debug.LogWarning($"分享失败：{errMsg}"),
+                () => Debug.Log("分享已取消"));
         }
         catch (Exception e)
         {

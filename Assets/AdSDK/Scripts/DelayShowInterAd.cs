@@ -33,6 +33,9 @@ public class DelayShowInterAd : MonoBehaviour
     {
         yield return new WaitForSecondsRealtime(delayTime);
         Debug.Log("计时结束，展示插屏广告");
-        AdManager.Instance.ShowInterstitialAd();
+        if (AdManager.Instance != null)
+        {
+            AdManager.Instance.ShowInterstitialAd();
+        }
     }
 }

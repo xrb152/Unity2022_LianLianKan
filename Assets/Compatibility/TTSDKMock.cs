@@ -4,11 +4,18 @@
 //       Assembly-CSharp 会整包编译失败（error CS0246），编辑器里所有脚本都会失效。
 //
 // 本文件只提供这些脚本用到的 TTSDK API 的最小实现，内部用日志模拟，让工程能编译、能跑。
-// 以后真正导入官方 TTSDK（ByteGame / TTSDK 包）时，在
-//       Project Settings → Player → Scripting Define Symbols 里加上 TTSDK_PRESENT
-// 本文件就会整体跳过，不会和官方类型重复定义。
+//
+// 启用真 SDK 的规则（2026-11-30）：
+//   - 官方 ttsdk.dll 的 PluginImporter 里 Editor 平台是禁用的（enabled: 0），
+//     所以编辑器里不存在真实 TTSDK 类型，必须由本文件顶上，否则 Assembly-CSharp 全挂（CS0246）。
+//   - WebGL 打包时真 SDK 生效：Project Settings → Player → WebGL 的 Scripting Define Symbols
+//     里带 TTSDK_PRESENT，本文件在 player 编译（无 UNITY_EDITOR）时自动跳过。
+//   - 因此判定条件必须是 UNITY_EDITOR || !TTSDK_PRESENT：
+//       编辑器   → 永远本文件（ttsdk.dll 在编辑器里被禁用，不会重复定义）
+//       WebGL 包 → 有 TTSDK_PRESENT 时用真 SDK
+//   若只写 !TTSDK_PRESENT，编辑器里加了宏就没有 TTSDK 类型可用了。
 
-#if !TTSDK_PRESENT
+#if UNITY_EDITOR || !TTSDK_PRESENT
 
 using System;
 using System.Collections.Generic;
@@ -517,12 +524,14 @@ namespace TTSDK
             }
         }
 
-        public static void ShareAppMessage(JsonData data, Action<JsonData> onSuccess = null, Action<string> onFail = null, Action onCancel = null)
+        // 与官方 SDK 6.9.7 对齐：成功回调参数是 Dictionary<string, object>，且四个参数都必填。
+        // 不给默认值，是为了让「只传 1 个参数」这类写法在编辑器里就编译失败，而不是打包时才发现。
+        public static void ShareAppMessage(JsonData data, Action<Dictionary<string, object>> onSuccess, Action<string> onFail, Action onCancel)
         {
             LogMock("ShareAppMessage(" + data + ")");
             if (onSuccess != null)
             {
-                onSuccess(data);
+                onSuccess(new Dictionary<string, object>());
             }
         }
 

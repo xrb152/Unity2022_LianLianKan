@@ -81,10 +81,34 @@ public static class TileThemeManager
         }
 
         activeId = PlayerPrefs.GetString(PrefsKey, "");
+
+        // 存档里记的主题可能在换包后被删掉了（例如从「山海」换成「闲舟」）。
+        // 这时必须回落到 defaultTheme，否则 LoadSprites 读到空目录 →
+        // 牌面全部退回场景里的旧图，看起来像「主题没生效」。
+        if (!string.IsNullOrEmpty(activeId) && !ThemeExists(activeId))
+        {
+            Debug.LogWarning("[TileTheme] 存档里的主题「" + activeId + "」已不存在，回落到默认主题");
+            activeId = "";
+        }
+
         if (string.IsNullOrEmpty(activeId) && manifest != null && !string.IsNullOrEmpty(manifest.defaultTheme))
             activeId = manifest.defaultTheme;
 
         LoadSprites();
+    }
+
+    /// <summary>清单里是否存在该主题；清单缺失时不拦截（保持旧行为）。</summary>
+    static bool ThemeExists(string id)
+    {
+        if (manifest == null || manifest.themes == null)
+            return true;
+
+        for (int i = 0; i < manifest.themes.Length; i++)
+        {
+            if (manifest.themes[i] != null && manifest.themes[i].id == id)
+                return true;
+        }
+        return false;
     }
 
     static void LoadSprites()

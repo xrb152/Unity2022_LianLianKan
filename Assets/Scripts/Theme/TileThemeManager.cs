@@ -24,7 +24,7 @@ public class TileThemeManifest
 ///
 /// 目录约定：
 ///   Assets/Resources/TileThemes/themes.json      主题清单
-///   Assets/Resources/TileThemes/shanhai/0.png    … 35.png（文件名即牌面 id）
+///   Assets/Resources/TileThemes/yueyu/0.png      … 35.png（文件名即牌面 id）
 ///
 /// 运行时用 Resources.LoadAll 读整个目录，按文件名建索引；
 /// 取图时先按原名找，找不到再尝试去掉尾部的皮肤字母（a/b/d），
@@ -82,7 +82,7 @@ public static class TileThemeManager
 
         activeId = PlayerPrefs.GetString(PrefsKey, "");
 
-        // 存档里记的主题可能在换包后被删掉了（例如从「山海」换成「闲舟」）。
+        // 存档里记的主题可能在换包后被删掉了（例如从「闲舟」换成「月隅」）。
         // 这时必须回落到 defaultTheme，否则 LoadSprites 读到空目录 →
         // 牌面全部退回场景里的旧图，看起来像「主题没生效」。
         if (!string.IsNullOrEmpty(activeId) && !ThemeExists(activeId))

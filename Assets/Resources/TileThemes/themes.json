@@ -1,6 +1,6 @@
 {
-  "defaultTheme": "xianzhou",
+  "defaultTheme": "yueyu",
   "themes": [
-    { "id": "xianzhou", "name": "闲舟静泛清波·莲池" }
+    { "id": "yueyu", "name": "月隅轻伴清欢·月夜庭院" }
   ]
 }

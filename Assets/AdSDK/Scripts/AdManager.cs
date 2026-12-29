@@ -48,12 +48,11 @@ public class AdManager : MonoBehaviour
     [Header("平台")]
     public AdPlatformType adPlatformType = AdPlatformType.TickTok;
     [Header("小游戏ID")]
-    public string AppId;
+    public string AppId = "tt356d43d0ab278cec07";
     [Header("激励视频广告位")]
-    public List<string> videoAdIdList = new();
+    public List<string> videoAdIdList = new() { "cehffkckg1542ftqto" };
     [Header("插屏广告位")]
-
-    public List<string> interAdIdList = new();
+    public List<string> interAdIdList = new() { "587ja3f61hc47bg9mj" };
 
     [Header("插屏广告策略")]
     [Tooltip("两次插屏之间的最小间隔（秒）。抖音本身要求 ≥30s，这里更保守一些")]
@@ -410,7 +409,7 @@ public class AdManager : MonoBehaviour
         if (this.videoAdIdList.Count == 0)
         {
             Debug.LogWarning("videoAdIdList is empty, using default ad id");
-            return "f32bf9970ah83mq1kg"; // 默认广告ID，防止空字符串
+            return "cehffkckg1542ftqto"; // 默认广告ID，防止空字符串
         }
         int index = UnityEngine.Random.Range(0, this.videoAdIdList.Count);
         return this.videoAdIdList[index];
@@ -422,7 +421,7 @@ public class AdManager : MonoBehaviour
         if (this.interAdIdList.Count == 0)
         {
             Debug.LogWarning("interAdIdList is empty, using default ad id");
-            return "dk217ga5e5b48uo4gh"; // 默认广告ID，防止空字符串
+            return "587ja3f61hc47bg9mj"; // 默认广告ID，防止空字符串
         }
         int index = UnityEngine.Random.Range(0, this.interAdIdList.Count);
         return this.interAdIdList[index];
